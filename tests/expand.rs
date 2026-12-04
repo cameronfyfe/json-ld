@@ -1,8 +1,15 @@
+use std::sync::LazyLock;
+
 use json_ld::{
 	JsonLdExpandedDocument, JsonLdFsLoader, JsonLdIndexedObject, JsonLdLoader, JsonLdProcessor,
+	algorithms::{JsonLdCachedEnvironment, JsonLdContextCache},
 };
 
 mod common;
+
+/// Context cache shared by every test, so that each test also runs against
+/// results computed by the others.
+static CONTEXT_CACHE: LazyLock<JsonLdContextCache> = LazyLock::new(JsonLdContextCache::new);
 
 use common::{ManifestEntry, TestKind};
 
@@ -19,7 +26,7 @@ fn expand(loader: &JsonLdFsLoader, entry: &ManifestEntry) {
 		TestKind::Positive { expect, .. } => {
 			let input = loader.load(&entry.input).unwrap();
 			let expanded = input
-				.expand_with(loader, options)
+				.expand_with(loader, options.clone())
 				.expect("expansion failed");
 
 			let expected_doc = loader.load(expect).unwrap();
@@ -29,16 +36,42 @@ fn expand(loader: &JsonLdFsLoader, entry: &ManifestEntry) {
 			let expected: JsonLdExpandedDocument = expected.into_iter().collect();
 
 			assert_eq!(expanded, expected, "test `{}` output mismatch", entry.name);
+
+			// Twice: populating the cache, then reading from it.
+			for _ in 0..2 {
+				let cached = input
+					.expand_with(
+						JsonLdCachedEnvironment::new(loader, &CONTEXT_CACHE),
+						options.clone(),
+					)
+					.expect("cached expansion failed");
+				assert_eq!(
+					cached, expected,
+					"test `{}` cached output mismatch",
+					entry.name
+				);
+			}
 		}
 		TestKind::Negative {
 			expected_error_code,
 			..
 		} => {
 			let input = loader.load(&entry.input).unwrap();
-			let result = input.expand_with(loader, options);
+			let result = input.expand_with(loader, options.clone());
 			assert!(
 				result.is_err(),
 				"test `{}` should have failed with `{}`",
+				entry.name,
+				expected_error_code
+			);
+
+			let result = input.expand_with(
+				JsonLdCachedEnvironment::new(loader, &CONTEXT_CACHE),
+				options,
+			);
+			assert!(
+				result.is_err(),
+				"test `{}` should have failed with `{}` with the context cache",
 				entry.name,
 				expected_error_code
 			);

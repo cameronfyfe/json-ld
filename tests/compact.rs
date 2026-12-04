@@ -1,9 +1,16 @@
+use std::sync::LazyLock;
+
 use json_ld::{
 	JsonLdDocument, JsonLdFsLoader, JsonLdLoader, JsonLdProcessor, RemoteJsonLdDocument,
+	algorithms::{JsonLdCachedEnvironment, JsonLdContextCache},
 };
 use json_syntax::JsonPrint;
 
 mod common;
+
+/// Context cache shared by every test, so that each test also runs against
+/// results computed by the others.
+static CONTEXT_CACHE: LazyLock<JsonLdContextCache> = LazyLock::new(JsonLdContextCache::new);
 
 use common::{ManifestEntry, TestKind};
 
@@ -28,8 +35,24 @@ fn compact(loader: &JsonLdFsLoader, entry: &ManifestEntry) {
 
 			let input = loader.load(&entry.input).unwrap();
 			let compacted = input
-				.compact_with(context, loader, options.clone())
+				.compact_with(context.clone(), loader, options.clone())
 				.expect("compaction failed");
+
+			// Twice: populating the cache, then reading from it.
+			for _ in 0..2 {
+				let cached = input
+					.compact_with(
+						context.clone(),
+						JsonLdCachedEnvironment::new(loader, &CONTEXT_CACHE),
+						options.clone(),
+					)
+					.expect("cached compaction failed");
+				assert_eq!(
+					cached, compacted,
+					"test `{}` cached output mismatch",
+					entry.name
+				);
+			}
 			let compacted = JsonLdDocument::new(Some(entry.input.clone()), None, compacted);
 
 			let mut expected = loader.load(expect).unwrap();
@@ -58,10 +81,22 @@ fn compact(loader: &JsonLdFsLoader, entry: &ManifestEntry) {
 			let context = RemoteJsonLdDocument::iri(context_url.clone());
 
 			let input = loader.load(&entry.input).unwrap();
-			let result = input.compact_with(context, loader, options.clone());
+			let result = input.compact_with(context.clone(), loader, options.clone());
 			assert!(
 				result.is_err(),
 				"test `{}` should have failed with `{}`",
+				entry.name,
+				expected_error_code
+			);
+
+			let result = input.compact_with(
+				context,
+				JsonLdCachedEnvironment::new(loader, &CONTEXT_CACHE),
+				options.clone(),
+			);
+			assert!(
+				result.is_err(),
+				"test `{}` should have failed with `{}` with the context cache",
 				entry.name,
 				expected_error_code
 			);
