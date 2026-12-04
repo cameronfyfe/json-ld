@@ -19,6 +19,14 @@ pub trait AsyncJsonLdEnvironment: Send + Sync {
 
 	fn warn(&self, w: JsonLdWarning);
 
+	/// Returns the cache used to process contexts, if any.
+	///
+	/// Defaults to `None`. Use [`JsonLdCachedEnvironment`] to attach a
+	/// [`JsonLdContextCache`] to an environment.
+	fn context_cache(&self) -> Option<&JsonLdContextCache> {
+		None
+	}
+
 	fn as_ref(&self) -> AsyncProcessingEnvironmentRef<'_, Self> {
 		AsyncProcessingEnvironmentRef(self)
 	}
@@ -50,6 +58,10 @@ impl<'a, T: ?Sized + AsyncJsonLdEnvironment> AsyncJsonLdEnvironment
 	fn warn(&self, w: JsonLdWarning) {
 		self.0.warn(w);
 	}
+
+	fn context_cache(&self) -> Option<&JsonLdContextCache> {
+		self.0.context_cache()
+	}
 }
 
 pub trait JsonLdEnvironment: Send + Sync {
@@ -58,6 +70,14 @@ pub trait JsonLdEnvironment: Send + Sync {
 	fn loader(&self) -> &Self::Loader;
 
 	fn warn(&self, w: JsonLdWarning);
+
+	/// Returns the cache used to process contexts, if any.
+	///
+	/// Defaults to `None`. Use [`JsonLdCachedEnvironment`] to attach a
+	/// [`JsonLdContextCache`] to an environment.
+	fn context_cache(&self) -> Option<&JsonLdContextCache> {
+		None
+	}
 
 	fn as_async_environment(&self) -> &ToAsyncJsonLdEnvironment<Self> {
 		ToAsyncJsonLdEnvironment::from_ref(self)
@@ -105,5 +125,9 @@ impl<T: JsonLdEnvironment> AsyncJsonLdEnvironment for ToAsyncJsonLdEnvironment<T
 
 	fn warn(&self, w: JsonLdWarning) {
 		self.0.warn(w);
+	}
+
+	fn context_cache(&self) -> Option<&JsonLdContextCache> {
+		self.0.context_cache()
 	}
 }
