@@ -3,12 +3,14 @@ use std::borrow::Cow;
 
 use rdf_syntax::Iri;
 
+mod cache;
 mod define;
 mod iri;
 mod merged;
 mod options;
 mod stack;
 
+pub use cache::{JsonLdCachedEnvironment, JsonLdContextCache};
 use define::*;
 use iri::*;
 use merged::Merged;
@@ -107,6 +109,9 @@ impl JsonLdContext {
 
 	/// Process this context with the given options.
 	///
+	/// If `env` has a [`JsonLdContextCache`], an earlier result is reused when
+	/// possible.
+	///
 	/// See: <https://www.w3.org/TR/json-ld11-api/#context-processing-algorithm>
 	pub async fn process_with(
 		&self,
@@ -116,15 +121,38 @@ impl JsonLdContext {
 		options: JsonLdContextProcessingOptions,
 		location: JsonLdBacktraceBuilder<'_>,
 	) -> Result<JsonLdProcessedContext<'_>, JsonLdLocatedError> {
+		let raw = match env.context_cache() {
+			Some(cache) => {
+				cache
+					.process(&env, self, base_url, active_context, options, location)
+					.await
+			}
+			None => {
+				self.process_uncached(&env, base_url, active_context, options, location)
+					.await
+			}
+		}?;
+
+		Ok(JsonLdProcessedContext::new(Cow::Borrowed(self), raw))
+	}
+
+	/// Process this context with the given options, ignoring any cache.
+	async fn process_uncached(
+		&self,
+		env: &impl AsyncJsonLdEnvironment,
+		base_url: Option<&Iri>,
+		active_context: &RawJsonLdProcessedContext,
+		options: JsonLdContextProcessingOptions,
+		location: JsonLdBacktraceBuilder<'_>,
+	) -> Result<RawJsonLdProcessedContext, JsonLdLocatedError> {
 		ContextProcessor {
 			options,
 			remote_contexts: ProcessingStack::new(),
 			base_url,
 			active_context,
 		}
-		.process(&env, self, location)
+		.process(env, self, location)
 		.await
-		.map(|raw| JsonLdProcessedContext::new(Cow::Borrowed(self), raw))
 	}
 }
 

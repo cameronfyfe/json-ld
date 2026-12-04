@@ -54,6 +54,10 @@ name = "json-ld"
 path = "src/bin/cli.rs"
 required-features = ["cli"]
 
+[[bench]]
+name = "context_cache"
+harness = false
+
 [dependencies]
 json-syntax = { version = "0.13.1", features = [
 	"serde",
@@ -93,6 +97,7 @@ reqwest-middleware = { version = "0.4.2", optional = true }
 tokio = { version = "1", features = ["fs", "io-util"], optional = true }
 
 [dev-dependencies]
+criterion = { version = "0.8", default-features = false, features = ["cargo_bench_support"] }
 # Path-only on purpose: Cargo drops such dev-dependencies when publishing, which
 # breaks the dependency cycle json-ld -> json-ld-testing -> json-ld.
 json-ld-testing = { path = "testing" }
