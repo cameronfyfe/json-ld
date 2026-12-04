@@ -78,7 +78,7 @@ impl<'a> JsonLdBindingRef<'a> {
 }
 
 /// Context term definitions.
-#[derive(Clone, Default)]
+#[derive(Clone, Default, PartialEq, Eq)]
 pub struct JsonLdDefinitions {
 	normal: HashMap<JsonLdContextTerm, JsonLdProcessedNormalTermDefinition>,
 	type_: Option<JsonLdProcessedTypeTermDefinition>,

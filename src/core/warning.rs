@@ -22,4 +22,20 @@ pub enum JsonLdWarning {
 	MalformedLanguageTag(String, InvalidLangTag<String>),
 }
 
+// `InvalidLangTag` does not implement `Clone`, so this cannot be derived.
+impl Clone for JsonLdWarning {
+	fn clone(&self) -> Self {
+		match self {
+			Self::KeywordLikeTerm(term) => Self::KeywordLikeTerm(term.clone()),
+			Self::KeywordLikeValue(value) => Self::KeywordLikeValue(value.clone()),
+			Self::MalformedIri(iri) => Self::MalformedIri(iri.clone()),
+			Self::EmptyTerm => Self::EmptyTerm,
+			Self::BlankNodeIdProperty(id) => Self::BlankNodeIdProperty(id.clone()),
+			Self::MalformedLanguageTag(tag, InvalidLangTag(invalid)) => {
+				Self::MalformedLanguageTag(tag.clone(), InvalidLangTag(invalid.clone()))
+			}
+		}
+	}
+}
+
 pub fn ignore_warnings(_: JsonLdWarning) {}
